@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ha"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DN STORE · Admin</title>
+<style>
+:root{--g:#2e7d32;--bg:#f4f7f4;--c:#fff;--t:#1a1d1a;--m:#5b665b;--b:#d5ddd5;--e:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#121512;--c:#1b201b;--t:#eef2ee;--m:#a2ada2;--b:#2f372f;--g:#66bb6a}}
+body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--t)}
+main{max-width:720px;margin:auto;padding:14px}h1{font-size:22px}h2{font-size:17px;margin:14px 0 6px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:14px;padding:14px;margin:12px 0}
+input,select,textarea{width:100%;box-sizing:border-box;padding:10px;margin:4px 0 8px;border:1px solid var(--b);border-radius:10px;background:var(--bg);color:var(--t);font:inherit}
+button{padding:9px 14px;border:0;border-radius:10px;background:var(--g);color:#fff;font:inherit;font-weight:600;margin:2px 4px 2px 0}
+button.sec{background:transparent;color:var(--g);border:1px solid var(--g)}button.bad{background:var(--e)}
+nav{display:flex;gap:6px;flex-wrap:wrap}nav button{flex:1}nav button:not(.on){background:transparent;color:var(--g);border:1px solid var(--g)}
+.row{padding:8px 0;border-top:1px solid var(--b)}.row small{display:block;color:var(--m)}.msg{color:var(--m);font-size:14px;min-height:18px}.err{color:var(--e)}
+label.chk{display:flex;gap:8px;align-items:center}label.chk input{width:auto;margin:0}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>DN STORE · Admin</h1>
+<div id="login" class="card">
+  <label>Adireshin server na DN STORE</label><input id="srv" value="https://dn-store-submit.onrender.com">
+  <label>Maɓallin admin na DN STORE (ADMIN_KEY)</label><input id="k1" type="password" autocomplete="off">
+  <label>Maɓallin DN AI (BUILD_ADMIN_KEY), idan ya bambanta da na sama</label><input id="k2" type="password" autocomplete="off">
+  <button id="go">Shiga</button><div id="lmsg" class="msg"></div>
+</div>
+<div id="app" hidden>
+  <nav><button data-t="pend" class="on">Masu jira</button><button data-t="store">Store</button><button data-t="wal">Wallet</button><button id="out" class="sec">Fita</button></nav>
+  <div id="msg" class="msg"></div>
+  <section id="pend"><div class="card"><h2>Apps da ke jiran amincewa</h2><div id="pendList"></div></div></section>
+  <section id="store" hidden>
+    <div class="card"><h2>Apps da ke cikin store</h2><div id="apps"></div><h2>Waɗanda aka cire</h2><div id="hid"></div></div>
+    <div class="card"><h2>Sete-sete</h2>
+      <label>Sunan store</label><input id="sName"><label>Sanarwa</label><textarea id="sNote"></textarea>
+      <label class="chk"><input id="sReg" type="checkbox"> Bar sababbin mutane su yi rajista</label>
+      <label class="chk"><input id="sBuild" type="checkbox"> Bar masu amfani su gina app</label>
+      <label>Iyakar buƙatu a rana ga kowa</label><input id="sLimit" type="number" min="1">
+      <button id="saveS">Ajiye</button></div>
+  </section>
+  <section id="wal" hidden>
+    <div class="card"><h2>Buƙatun zuba kuɗi</h2><div id="tops"></div></div>
+    <div class="card"><h2>SMS da suka shigo</h2><div id="smsLog"></div></div>
+    <div class="card"><h2>Gyara kuɗin mai amfani</h2><input id="aName" placeholder="Sunan mai amfani"><input id="aAmt" type="number" placeholder="Adadi (-500 don cirewa)"><input id="aNote" placeholder="Dalili">
+      <button id="aGo">Aiwatar</button><div id="users" class="msg"></div></div>
+    <div class="card"><h2>Farashi (XOF, 0 = kyauta)</h2>
+      <label>Rubuta/gyara da AI</label><input id="pAI" type="number" min="0"><label>Gina app</label><input id="pBuild" type="number" min="0">
+      <label>Sauke APK</label><input id="pApk" type="number" min="0"><label>Sauke AAB</label><input id="pAab" type="number" min="0">
+      <label>Ɗora a DN STORE</label><input id="pPub" type="number" min="0">
+      <label>Inda za a aika kuɗi</label><input id="sPay"><button id="saveP">Ajiye farashi</button></div>
+  </section>
+</div>
+<script>
+const API = "https://dn-api-z6s1.onrender.com", $ = id => document.getElementById(id);
+let K1 = sessionStorage.k1 || "", K2 = sessionStorage.k2 || "", SRV = sessionStorage.srv || "https://dn-store-submit.onrender.com";
+$("srv").value = SRV;
+async function call(base, path, hdr, key, method, body) {
+  const r = await fetch(base + path, { method: method || "GET", headers: { [hdr]: key, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Kuskure " + r.status);
+  return d;
+}
+const st = (p, m, b) => call(SRV, p, "x-admin-key", K1, m, b), dn = (p, m, b) => call(API, p, "x-build-key", K2, m, b);
+const xof = n => Number(n).toLocaleString("fr-FR") + " XOF";
+function say(t, bad) { $("msg").textContent = t; $("msg").className = "msg" + (bad ? " err" : ""); }
+async function run(fn) { try { say(""); await fn(); } catch (e) { say(e.message, true); } }
+function row(box, title, sub, btns) {
+  const d = document.createElement("div"); d.className = "row";
+  const t = document.createElement("div"); t.textContent = title; d.appendChild(t);
+  if (sub) { const s = document.createElement("small"); s.textContent = sub; d.appendChild(s); }
+  const all = [];
+  btns.forEach(([l, f, cls]) => { const b = document.createElement("button"); b.textContent = l; b.className = cls || "sec"; all.push(b);
+    b.onclick = async () => { all.forEach(x => x.disabled = true); await run(f); all.forEach(x => x.disabled = false); }; // kada a danna sau biyu
+    d.appendChild(b); });
+  box.appendChild(d);
+}
+const clear = (box, empty) => { box.textContent = empty || ""; };
+async function loadPend() {
+  const list = await st("/admin/pending"), box = $("pendList"); clear(box, list.length ? "" : "Babu app mai jira.");
+  list.forEach(r => row(box, r.name + " " + r.version + " · " + r.developer, r.packageName + " · " + (r.category || "") + " — " + (r.description || ""), [
+    ["Sauke APK", async () => { const x = await fetch(SRV + "/admin/apk/" + r.id, { headers: { "x-admin-key": K1 } }); if (!x.ok) throw new Error("Zazzagewa ya gaza"); const a = document.createElement("a"); a.href = URL.createObjectURL(await x.blob()); a.download = r.name + ".apk"; a.click(); }],
+    ["Amince", async () => { await st("/admin/approve/" + r.id, "POST"); say("An saka a store."); loadPend(); }, ""],
+    ["Ƙi", async () => { if (confirm("A ƙi " + r.name + "?")) { await st("/admin/reject/" + r.id, "POST"); loadPend(); } }, "bad"]]));
+}
+async function loadStore() {
+  const d = await dn("/api/store-admin/store"), c = d.settings;
+  clear($("apps"), d.apps.length ? "" : "Babu."); clear($("hid"), d.hidden.length ? "" : "Babu.");
+  d.apps.forEach(a => row($("apps"), a.name, a.id, [["Cire", async () => { if (confirm("A cire " + a.name + " daga store?")) { await dn("/api/store-admin/remove", "POST", { id: a.id }); loadStore(); } }, "bad"]]));
+  d.hidden.forEach(a => row($("hid"), a.name, a.id, [["Mayar", async () => { await dn("/api/store-admin/restore", "POST", { id: a.id }); loadStore(); }]]));
+  $("sName").value = c.storeName; $("sNote").value = c.announcement; $("sReg").checked = c.allowRegistration; $("sBuild").checked = c.allowBuilds; $("sLimit").value = c.dailyLimit;
+  $("pAI").value = c.priceAI; $("pBuild").value = c.priceBuild; $("pApk").value = c.priceApk; $("pAab").value = c.priceAab; $("pPub").value = c.pricePublish; $("sPay").value = c.payTo;
+}
+async function loadWal() {
+  const d = await dn("/api/store-admin/wallets"); clear($("tops"), d.topups.length ? "" : "Babu buƙata mai jira.");
+  d.topups.forEach(t => row($("tops"), t.name + " · " + t.method + " · " + xof(t.amount), "ref: " + t.ref + " · waya: " + (t.phone || "—"), [
+    ["Amince", async () => { await dn("/api/store-admin/approve", "POST", { id: t.id }); loadWal(); }, ""],
+    ["Ƙi", async () => { await dn("/api/store-admin/reject", "POST", { id: t.id }); loadWal(); }]]));
+  clear($("smsLog"), (d.sms || []).length ? "" : "Babu SMS tukuna.");
+  (d.sms || []).forEach(m => row($("smsLog"), new Date(m.at).toLocaleString("fr-FR") + " · " + m.result, m.from + ": " + m.text, []));
+  $("users").textContent = d.users.map(u => u.name + ": " + xof(u.bal)).join(" · ");
+}
+const settingsBody = () => ({ storeName: $("sName").value, announcement: $("sNote").value, allowRegistration: $("sReg").checked, allowBuilds: $("sBuild").checked, dailyLimit: Number($("sLimit").value),
+  priceAI: Number($("pAI").value), priceBuild: Number($("pBuild").value), priceApk: Number($("pApk").value), priceAab: Number($("pAab").value), pricePublish: Number($("pPub").value), payTo: $("sPay").value });
+$("saveS").onclick = $("saveP").onclick = () => run(async () => { await dn("/api/store-admin/settings", "POST", settingsBody()); say("An ajiye."); });
+$("aGo").onclick = () => run(async () => { await dn("/api/store-admin/adjust", "POST", { name: $("aName").value, amount: Number($("aAmt").value), note: $("aNote").value }); $("aAmt").value = ""; say("An yi gyaran."); loadWal(); });
+document.querySelectorAll("nav [data-t]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav [data-t]").forEach(x => x.classList.toggle("on", x === b));
+  ["pend", "store", "wal"].forEach(t => $(t).hidden = t !== b.dataset.t);
+  run(b.dataset.t === "pend" ? loadPend : b.dataset.t === "store" ? loadStore : loadWal);
+});
+$("out").onclick = () => { sessionStorage.clear(); location.reload(); };
+async function enter() {
+  try { await loadPend(); } catch (e) { $("lmsg").textContent = e.message; $("lmsg").className = "msg err"; return; }
+  $("login").hidden = true; $("app").hidden = false;
+}
+$("go").onclick = () => { SRV = $("srv").value.trim().replace(/\/+$/, ""); sessionStorage.srv = SRV; K1 = $("k1").value.trim(); K2 = $("k2").value.trim() || K1; sessionStorage.k1 = K1; sessionStorage.k2 = K2; enter(); };
+if (K1) enter();
+</script></main></body></html>
